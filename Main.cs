@@ -3,6 +3,8 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Collections.Generic;
 using System.Text;
+using System.Runtime.ExceptionServices;
+using System.Security;
 
 namespace DetailManagerCS
 {
@@ -252,6 +254,153 @@ namespace DetailManagerCS
             return Marshal.GetDelegateForFunctionPointer<T>(procAddr);
         }
 
+        // ==================== 子插件调用防护 ====================
+        // 统一防护包装：子插件抛出的任何异常（含经 CLR 转换的本机 SEH 异常，
+        // 如访问违例）都在此被吞掉，避免单个不规范插件拖垮整个 BVE 进程。
+        // 正常插件不会进入 catch 路径，调用顺序、参数与返回值语义与未包裹时完全一致。
+        // [HandleProcessCorruptedStateExceptions] + [SecurityCritical] 使 .NET Framework 4.x
+        // 也能捕获访问违例等 corrupted-state exception（尽力而为，捕获后进程状态可能已受损）。
+        // 按委托类型提供重载，避免闭包/装箱分配，保证 Elapse 热路径零额外开销。
+
+        [HandleProcessCorruptedStateExceptions]
+        [SecurityCritical]
+        private static void SafeInvoke(DelegateLoad f)
+        {
+            if (f == null) return;
+            try { f(); }
+            catch (Exception) { /* 防护性吞掉：故障限制在该插件内 */ }
+        }
+
+        [HandleProcessCorruptedStateExceptions]
+        [SecurityCritical]
+        private static void SafeInvoke(DelegateDispose f)
+        {
+            if (f == null) return;
+            try { f(); }
+            catch (Exception) { /* 防护性吞掉：故障限制在该插件内 */ }
+        }
+
+        [HandleProcessCorruptedStateExceptions]
+        [SecurityCritical]
+        private static void SafeInvoke(DelegateSetVehicleSpec f, AtsVehicleSpec vehicleSpec)
+        {
+            if (f == null) return;
+            try { f(vehicleSpec); }
+            catch (Exception) { /* 防护性吞掉：故障限制在该插件内 */ }
+        }
+
+        [HandleProcessCorruptedStateExceptions]
+        [SecurityCritical]
+        private static void SafeInvoke(DelegateInitialize f, int initialHandlePosition)
+        {
+            if (f == null) return;
+            try { f(initialHandlePosition); }
+            catch (Exception) { /* 防护性吞掉：故障限制在该插件内 */ }
+        }
+
+        [HandleProcessCorruptedStateExceptions]
+        [SecurityCritical]
+        private static void SafeInvoke(DelegateSetPower f, int notch)
+        {
+            if (f == null) return;
+            try { f(notch); }
+            catch (Exception) { /* 防护性吞掉：故障限制在该插件内 */ }
+        }
+
+        [HandleProcessCorruptedStateExceptions]
+        [SecurityCritical]
+        private static void SafeInvoke(DelegateSetBrake f, int notch)
+        {
+            if (f == null) return;
+            try { f(notch); }
+            catch (Exception) { /* 防护性吞掉：故障限制在该插件内 */ }
+        }
+
+        [HandleProcessCorruptedStateExceptions]
+        [SecurityCritical]
+        private static void SafeInvoke(DelegateSetReverser f, int pos)
+        {
+            if (f == null) return;
+            try { f(pos); }
+            catch (Exception) { /* 防护性吞掉：故障限制在该插件内 */ }
+        }
+
+        [HandleProcessCorruptedStateExceptions]
+        [SecurityCritical]
+        private static void SafeInvoke(DelegateKeyDown f, int keyIndex)
+        {
+            if (f == null) return;
+            try { f(keyIndex); }
+            catch (Exception) { /* 防护性吞掉：故障限制在该插件内 */ }
+        }
+
+        [HandleProcessCorruptedStateExceptions]
+        [SecurityCritical]
+        private static void SafeInvoke(DelegateKeyUp f, int keyIndex)
+        {
+            if (f == null) return;
+            try { f(keyIndex); }
+            catch (Exception) { /* 防护性吞掉：故障限制在该插件内 */ }
+        }
+
+        [HandleProcessCorruptedStateExceptions]
+        [SecurityCritical]
+        private static void SafeInvoke(DelegateHornBlow f, int hornIndex)
+        {
+            if (f == null) return;
+            try { f(hornIndex); }
+            catch (Exception) { /* 防护性吞掉：故障限制在该插件内 */ }
+        }
+
+        [HandleProcessCorruptedStateExceptions]
+        [SecurityCritical]
+        private static void SafeInvoke(DelegateDoorOpen f)
+        {
+            if (f == null) return;
+            try { f(); }
+            catch (Exception) { /* 防护性吞掉：故障限制在该插件内 */ }
+        }
+
+        [HandleProcessCorruptedStateExceptions]
+        [SecurityCritical]
+        private static void SafeInvoke(DelegateDoorClose f)
+        {
+            if (f == null) return;
+            try { f(); }
+            catch (Exception) { /* 防护性吞掉：故障限制在该插件内 */ }
+        }
+
+        [HandleProcessCorruptedStateExceptions]
+        [SecurityCritical]
+        private static void SafeInvoke(DelegateSetSignal f, int signalIndex)
+        {
+            if (f == null) return;
+            try { f(signalIndex); }
+            catch (Exception) { /* 防护性吞掉：故障限制在该插件内 */ }
+        }
+
+        [HandleProcessCorruptedStateExceptions]
+        [SecurityCritical]
+        private static void SafeInvoke(DelegateSetBeaconData f, AtsBeaconData beaconData)
+        {
+            if (f == null) return;
+            try { f(beaconData); }
+            catch (Exception) { /* 防护性吞掉：故障限制在该插件内 */ }
+        }
+
+        /// <summary>
+        /// Elapse 防护包装：子插件 Elapse 抛异常时保留上游输出（fallback），
+        /// 链条继续执行；委托为 null 时同样返回 fallback，与原 if-null 语义一致。
+        /// </summary>
+        [HandleProcessCorruptedStateExceptions]
+        [SecurityCritical]
+        private static AtsHandles SafeElapse(DelegateElapse f, AtsVehicleState vehicleState, IntPtr panel, IntPtr sound, AtsHandles fallback)
+        {
+            if (f == null) return fallback;
+            try { return f(vehicleState, panel, sound); }
+            catch (Exception) { return fallback; /* 故障时保留上游输出 */ }
+        }
+
         /// <summary>
         /// 初始化模块目录
         /// </summary>
@@ -276,6 +425,15 @@ namespace DetailManagerCS
         {
             InitializeModuleDir();
             g_firstTime = true;
+
+            // 重复 Load 时先释放上一次加载的模块句柄，避免泄漏
+            // （正常单次 Load 时列表为空，此循环无任何影响）
+            foreach (var oldModule in g_detailModules)
+            {
+                if (oldModule.HModule != IntPtr.Zero)
+                    NativeMethods.FreeLibrary(oldModule.HModule);
+            }
+
             g_detailModules.Clear();
             g_handles[0] = new AtsHandles();
             g_handles[1] = new AtsHandles();
@@ -338,7 +496,7 @@ namespace DetailManagerCS
                 module.LastHandle = new AtsHandles();
 
                 // 调用子插件的 Load
-                module.AtsLoad?.Invoke();
+                SafeInvoke(module.AtsLoad);
 
                 g_detailModules.Add(module);
 
@@ -356,7 +514,7 @@ namespace DetailManagerCS
         {
             foreach (var module in g_detailModules)
             {
-                module.AtsDispose?.Invoke();
+                SafeInvoke(module.AtsDispose);
                 if (module.HModule != IntPtr.Zero)
                 {
                     NativeMethods.FreeLibrary(module.HModule);
@@ -386,7 +544,7 @@ namespace DetailManagerCS
         {
             foreach (var module in g_detailModules)
             {
-                module.AtsSetVehicleSpec?.Invoke(vehicleSpec);
+                SafeInvoke(module.AtsSetVehicleSpec, vehicleSpec);
             }
         }
 
@@ -399,7 +557,7 @@ namespace DetailManagerCS
         {
             foreach (var module in g_detailModules)
             {
-                module.AtsInitialize?.Invoke(initialHandlePosition);
+                SafeInvoke(module.AtsInitialize, initialHandlePosition);
             }
         }
 
@@ -421,14 +579,9 @@ namespace DetailManagerCS
                     {
                         var module = g_detailModules[i];
 
-                        if (module.AtsSetPower != null)
-                            module.AtsSetPower(g_handles[0].Power);
-
-                        if (module.AtsSetBrake != null)
-                            module.AtsSetBrake(g_handles[0].Brake);
-
-                        if (module.AtsSetReverser != null)
-                            module.AtsSetReverser(g_handles[0].Reverser);
+                        SafeInvoke(module.AtsSetPower, g_handles[0].Power);
+                        SafeInvoke(module.AtsSetBrake, g_handles[0].Brake);
+                        SafeInvoke(module.AtsSetReverser, g_handles[0].Reverser);
                     }
 
                     g_firstTime = false;
@@ -438,20 +591,17 @@ namespace DetailManagerCS
                     // 检测 BVE 传来的手柄状态变化，只在变化时通知第0个插件
                     if (g_handles[0].Power != g_handles[1].Power)
                     {
-                        if (g_detailModules[0].AtsSetPower != null)
-                            g_detailModules[0].AtsSetPower(g_handles[0].Power);
+                        SafeInvoke(g_detailModules[0].AtsSetPower, g_handles[0].Power);
                     }
 
                     if (g_handles[0].Brake != g_handles[1].Brake)
                     {
-                        if (g_detailModules[0].AtsSetBrake != null)
-                            g_detailModules[0].AtsSetBrake(g_handles[0].Brake);
+                        SafeInvoke(g_detailModules[0].AtsSetBrake, g_handles[0].Brake);
                     }
 
                     if (g_handles[0].Reverser != g_handles[1].Reverser)
                     {
-                        if (g_detailModules[0].AtsSetReverser != null)
-                            g_detailModules[0].AtsSetReverser(g_handles[0].Reverser);
+                        SafeInvoke(g_detailModules[0].AtsSetReverser, g_handles[0].Reverser);
                     }
                 }
 
@@ -459,10 +609,7 @@ namespace DetailManagerCS
                 g_handles[1] = g_handles[0];
 
                 // 第0个插件：接收 BVE 原始手柄状态，返回新的手柄状态
-                if (g_detailModules[0].AtsElapse != null)
-                {
-                    ret = g_detailModules[0].AtsElapse(vehicleState, panel, sound);
-                }
+                ret = SafeElapse(g_detailModules[0].AtsElapse, vehicleState, panel, sound, ret);
 
                 // 第1~N个插件：接收前一个插件的输出，形成链式处理
                 for (int i = 1; i < g_detailModules.Count; i++)
@@ -472,30 +619,24 @@ namespace DetailManagerCS
                     // 检测前一个插件的输出与当前插件上一帧的输出是否有变化
                     if (module.LastHandle.Power != ret.Power)
                     {
-                        if (module.AtsSetPower != null)
-                            module.AtsSetPower(ret.Power);
+                        SafeInvoke(module.AtsSetPower, ret.Power);
                     }
 
                     if (module.LastHandle.Brake != ret.Brake)
                     {
-                        if (module.AtsSetBrake != null)
-                            module.AtsSetBrake(ret.Brake);
+                        SafeInvoke(module.AtsSetBrake, ret.Brake);
                     }
 
                     if (module.LastHandle.Reverser != ret.Reverser)
                     {
-                        if (module.AtsSetReverser != null)
-                            module.AtsSetReverser(ret.Reverser);
+                        SafeInvoke(module.AtsSetReverser, ret.Reverser);
                     }
 
                     // 更新该插件记录的上一次输出
                     module.LastHandle = ret;
 
                     // 调用该插件的 Elapse，其返回值可能覆盖前面的结果
-                    if (module.AtsElapse != null)
-                    {
-                        ret = module.AtsElapse(vehicleState, panel, sound);
-                    }
+                    ret = SafeElapse(module.AtsElapse, vehicleState, panel, sound, ret);
                 }
             }
             else
@@ -546,7 +687,7 @@ namespace DetailManagerCS
         {
             foreach (var module in g_detailModules)
             {
-                module.AtsKeyDown?.Invoke(keyIndex);
+                SafeInvoke(module.AtsKeyDown, keyIndex);
             }
         }
 
@@ -559,7 +700,7 @@ namespace DetailManagerCS
         {
             foreach (var module in g_detailModules)
             {
-                module.AtsKeyUp?.Invoke(keyIndex);
+                SafeInvoke(module.AtsKeyUp, keyIndex);
             }
         }
 
@@ -572,7 +713,7 @@ namespace DetailManagerCS
         {
             foreach (var module in g_detailModules)
             {
-                module.AtsHornBlow?.Invoke(hornIndex);
+                SafeInvoke(module.AtsHornBlow, hornIndex);
             }
         }
 
@@ -585,7 +726,7 @@ namespace DetailManagerCS
         {
             foreach (var module in g_detailModules)
             {
-                module.AtsDoorOpen?.Invoke();
+                SafeInvoke(module.AtsDoorOpen);
             }
         }
 
@@ -598,7 +739,7 @@ namespace DetailManagerCS
         {
             foreach (var module in g_detailModules)
             {
-                module.AtsDoorClose?.Invoke();
+                SafeInvoke(module.AtsDoorClose);
             }
         }
 
@@ -611,7 +752,7 @@ namespace DetailManagerCS
         {
             foreach (var module in g_detailModules)
             {
-                module.AtsSetSignal?.Invoke(signalIndex);
+                SafeInvoke(module.AtsSetSignal, signalIndex);
             }
         }
 
@@ -624,7 +765,7 @@ namespace DetailManagerCS
         {
             foreach (var module in g_detailModules)
             {
-                module.AtsSetBeaconData?.Invoke(beaconData);
+                SafeInvoke(module.AtsSetBeaconData, beaconData);
             }
         }
     }
